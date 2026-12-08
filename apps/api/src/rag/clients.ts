@@ -4,6 +4,7 @@ import { requiredEnv } from './config.js';
 import type { ChunkMetadata } from './types.js';
 
 let openAIClient: OpenAI | undefined;
+let languageModelClient: OpenAI | undefined;
 let pineconeIndex: Index<ChunkMetadata> | undefined;
 
 export function openAI(): OpenAI {
@@ -16,16 +17,18 @@ export function openAI(): OpenAI {
 }
 
 export function llmClient(): OpenAI {
+  if (languageModelClient) return languageModelClient;
   const provider = process.env.LLM_PROVIDER?.trim() || 'openai';
   if (provider !== 'openai' && provider !== 'openai-compatible') {
     throw new Error('LLM_PROVIDER must be openai or openai-compatible');
   }
   const apiKey = process.env.LLM_API_KEY?.trim() || requiredEnv('OPENAI_API_KEY');
   const baseURL = process.env.LLM_BASE_URL?.trim();
-  return new OpenAI({
+  languageModelClient = new OpenAI({
     apiKey,
     ...(baseURL ? { baseURL } : {}),
   });
+  return languageModelClient;
 }
 
 export function index(): Index<ChunkMetadata> {

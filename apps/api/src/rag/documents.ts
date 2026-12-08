@@ -47,6 +47,7 @@ export async function ingestDocument(input: DocumentInput) {
     throw new HttpError('This document creates more than 500 chunks; increase chunk size or split the document', 413);
   }
 
+  const vectorIndex = index();
   const { vectors, tokens } = await embedTexts(chunks);
   const documentId = randomUUID();
   const createdAt = new Date().toISOString();
@@ -75,7 +76,7 @@ export async function ingestDocument(input: DocumentInput) {
     } satisfies ChunkMetadata,
   };
 
-  await index().upsert({
+  await vectorIndex.upsert({
     records: [documentRecord, ...records],
     namespace: namespace(),
   });
@@ -156,9 +157,13 @@ export async function deleteDocument(documentId: string): Promise<void> {
 }
 
 export function documentSettings(body: unknown): Pick<DocumentInput, 'chunkSize' | 'overlap'> {
-  const settings = body as { chunkSize?: unknown; overlap?: unknown } | null;
-  const chunkSize = settings?.chunkSize ?? numericEnv('CHUNK_SIZE', 1000);
-  const overlap = settings?.overlap ?? numericEnv('CHUNK_OVERLAP', 150);
+  const settings = typeof body === 'object' && body !== null
+    ? body as { chunkSize?: unknown; overlap?: unknown }
+    : {};
+  const chunkSizeValue = settings.chunkSize ?? numericEnv('CHUNK_SIZE', 1000);
+  const overlapValue = settings.overlap ?? numericEnv('CHUNK_OVERLAP', 150);
+  const chunkSize = typeof chunkSizeValue === 'string' ? Number(chunkSizeValue) : chunkSizeValue;
+  const overlap = typeof overlapValue === 'string' ? Number(overlapValue) : overlapValue;
   if (
     typeof chunkSize !== 'number' ||
     !Number.isInteger(chunkSize) ||

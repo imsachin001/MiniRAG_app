@@ -22,6 +22,10 @@ function estimateTokens(text: string): number {
 
 export async function answerQuery(input: unknown) {
   const { query, topK, topN } = requestSchema.parse(input);
+  const rerankApiKey = requiredEnv('COHERE_API_KEY');
+  openAI();
+  const vectorIndex = index();
+  const languageModel = llmClient();
   const startedAt = performance.now();
 
   const embeddingStartedAt = performance.now();
@@ -29,7 +33,7 @@ export async function answerQuery(input: unknown) {
   const embeddingMs = Math.round(performance.now() - embeddingStartedAt);
 
   const retrievalStartedAt = performance.now();
-  const response = await index().query({
+  const response = await vectorIndex.query({
     vector: embedding.vectors[0],
     topK,
     includeMetadata: true,
@@ -84,7 +88,7 @@ export async function answerQuery(input: unknown) {
   const rerankResponse = await fetch('https://api.cohere.com/v2/rerank', {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${requiredEnv('COHERE_API_KEY')}`,
+      Authorization: `Bearer ${rerankApiKey}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
@@ -123,7 +127,7 @@ export async function answerQuery(input: unknown) {
   ).join('\n\n');
 
   const generationStartedAt = performance.now();
-  const completion = await llmClient().chat.completions.create({
+  const completion = await languageModel.chat.completions.create({
     model: process.env.LLM_MODEL?.trim() || 'gpt-4o-mini',
     temperature: 0.2,
     max_tokens: 800,
