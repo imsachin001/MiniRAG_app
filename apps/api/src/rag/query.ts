@@ -128,7 +128,7 @@ export async function answerQuery(input: unknown) {
 
   const generationStartedAt = performance.now();
   const completion = await languageModel.chat.completions.create({
-    model: process.env.LLM_MODEL?.trim() || 'gpt-4o-mini',
+    model: process.env.LLM_MODEL?.trim() || 'openai/gpt-oss-20b',
     temperature: 0.2,
     max_tokens: 800,
     messages: [

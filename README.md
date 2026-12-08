@@ -26,7 +26,7 @@ KnowledgeBase AI is a step-by-step mini RAG application built with React, Vite, 
 
 The API health endpoint is available at http://localhost:3001/api/health. Provider keys remain server-side and must never be added to the frontend.
 
-Create a Pinecone dense vector index with 1536 dimensions and cosine similarity for `text-embedding-3-small`. The LLM endpoint uses OpenAI chat completions by default; for an OpenAI-compatible provider, set `LLM_PROVIDER=openai-compatible`, `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL`. Configure cost-rate environment variables to match your provider's current prices; displayed costs are estimates, not billing data.
+Create a Pinecone dense vector index with 1536 dimensions and cosine similarity for `text-embedding-3-small`. Chat generation uses Groq by default through its OpenAI-compatible API endpoint (`https://api.groq.com/openai/v1`). Set `GROQ_API_KEY` and choose a model available to your Groq account with `LLM_MODEL` (the example uses `openai/gpt-oss-20b`). OpenAI remains required for embeddings only. To use another provider, set `LLM_PROVIDER=openai` or `LLM_PROVIDER=openai-compatible`; the latter also requires `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL`. Configure cost-rate environment variables to match your provider's current prices; displayed costs are estimates, not billing data.
 
 ## Workspace commands
 
@@ -36,4 +36,4 @@ Create a Pinecone dense vector index with 1536 dimensions and cosine similarity 
 
 ## Environment configuration
 
-See `.env.example` for required API keys, model names, chunk defaults, Pinecone namespace, and estimated token prices. `OPENAI_API_KEY`, `PINECONE_API_KEY`, `PINECONE_INDEX`, and `COHERE_API_KEY` are required for RAG operations; the API health endpoint works without them.
+See `.env.example` for required API keys, model names, chunk defaults, Pinecone namespace, and estimated token prices. `OPENAI_API_KEY`, `GROQ_API_KEY`, `PINECONE_API_KEY`, `PINECONE_INDEX`, and `COHERE_API_KEY` are required for RAG operations; the API health endpoint works without them.

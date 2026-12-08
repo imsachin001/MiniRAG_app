@@ -18,12 +18,15 @@ export function openAI(): OpenAI {
 
 export function llmClient(): OpenAI {
   if (languageModelClient) return languageModelClient;
-  const provider = process.env.LLM_PROVIDER?.trim() || 'openai';
-  if (provider !== 'openai' && provider !== 'openai-compatible') {
-    throw new Error('LLM_PROVIDER must be openai or openai-compatible');
+  const provider = process.env.LLM_PROVIDER?.trim() || 'groq';
+  if (provider !== 'groq' && provider !== 'openai' && provider !== 'openai-compatible') {
+    throw new Error('LLM_PROVIDER must be groq, openai, or openai-compatible');
   }
-  const apiKey = process.env.LLM_API_KEY?.trim() || requiredEnv('OPENAI_API_KEY');
-  const baseURL = process.env.LLM_BASE_URL?.trim();
+  const apiKey = provider === 'groq'
+    ? process.env.GROQ_API_KEY?.trim() || requiredEnv('LLM_API_KEY')
+    : process.env.LLM_API_KEY?.trim() || requiredEnv('OPENAI_API_KEY');
+  const baseURL = process.env.LLM_BASE_URL?.trim() ||
+    (provider === 'groq' ? 'https://api.groq.com/openai/v1' : undefined);
   languageModelClient = new OpenAI({
     apiKey,
     ...(baseURL ? { baseURL } : {}),
