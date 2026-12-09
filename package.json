@@ -6,7 +6,7 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "concurrently -k -n API,WEB \"npm run dev --workspace @knowledgebase/api\" \"npm run dev --workspace @knowledgebase/web\"",
+    "dev": "concurrently -k -n API,WEB \"npm run dev --workspace @knowledgebase/api\" \"node scripts/wait-for-api.mjs && npm run dev --workspace @knowledgebase/web\"",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present"
   },
