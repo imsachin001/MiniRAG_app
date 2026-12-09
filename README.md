@@ -281,7 +281,7 @@ A case passes only when the expected answer is supported by retrieved evidence a
 
 - **Live application:** [KnowledgeBase AI](https://knowledgebase-ai-project.vercel.app/)
 - **GitHub repository:** [imsachin001/MiniRAG_app](https://github.com/imsachin001/MiniRAG_app) — confirm the repository is public before submitting.
-- **Resume:** [View resume (Google Drive)](https://drive.google.com/file/d/1JhZ2q01gsK2AvkLX9rGBqb3FYty_r2Xv/view?usp=sharing)
+- **Resume:** [View resume (Google Drive)](https://drive.google.com/file/d/1TMI_JC7ZzofkHRqAlLOe7gwRh6kBsFUs/view?usp=sharing)
 
 ## Development and tests
 
