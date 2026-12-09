@@ -33,13 +33,15 @@ app.get('/api/documents', async (_request, response) => {
 app.post('/api/documents', upload.single('file'), async (request, response) => {
   const settings = documentSettings(request.body);
   let text: string;
+  let pages: Awaited<ReturnType<typeof extractPdf>> | undefined;
   let fileName: string;
 
   if (request.file) {
     fileName = request.file.originalname;
     const extension = fileName.toLowerCase().split('.').pop();
     if (extension === 'pdf') {
-      text = await extractPdf(request.file.buffer);
+      pages = await extractPdf(request.file.buffer);
+      text = pages.map(({ text: pageText }) => pageText).join('\n');
     } else if (extension === 'txt' || extension === 'md') {
       try {
         text = new TextDecoder('utf-8', { fatal: true }).decode(request.file.buffer);
@@ -59,7 +61,7 @@ app.post('/api/documents', upload.single('file'), async (request, response) => {
     return;
   }
 
-  const result = await ingestDocument({ ...settings, fileName, text });
+  const result = await ingestDocument({ ...settings, fileName, text, ...(pages ? { pages } : {}) });
   response.status(201).json(result);
 });
 

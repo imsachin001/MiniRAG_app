@@ -2,6 +2,7 @@ import { performance } from 'node:perf_hooks';
 import { z } from 'zod';
 import { index, llmClient } from './clients.js';
 import { numericEnv, requiredEnv } from './config.js';
+import { bestRelevantPassage } from './relevant-passage.js';
 import type { RetrievedChunk } from './types.js';
 
 const requestSchema = z.object({
@@ -11,7 +12,11 @@ const requestSchema = z.object({
 });
 
 type CohereResponse = {
-  results?: Array<{ index: number; relevance_score: number }>;
+  results?: Array<{
+    index: number;
+    relevance_score: number;
+    relevant_spans?: Array<{ start: number; end: number; score: number }>;
+  }>;
   message?: string;
 };
 
@@ -30,7 +35,7 @@ export async function answerQuery(input: unknown) {
   const response = await vectorIndex.documents.search({
     scoreBy: [{ type: 'embed', field: 'chunk_text', query }],
     topK,
-    includeFields: ['chunk_text', 'title', 'recordType', 'documentId', 'fileName', 'chunkIndex', 'createdAt'],
+    includeFields: ['chunk_text', 'title', 'recordType', 'documentId', 'fileName', 'chunkIndex', 'createdAt', 'pageNumber'],
     filter: { recordType: { $eq: 'chunk' } },
   });
   const matches: RetrievedChunk[] = response.matches.flatMap((match) => {
@@ -41,6 +46,7 @@ export async function answerQuery(input: unknown) {
       fileName?: unknown;
       chunkIndex?: unknown;
       createdAt?: unknown;
+      pageNumber?: unknown;
     };
     if (
       typeof metadata.chunk_text !== 'string' ||
@@ -60,6 +66,7 @@ export async function answerQuery(input: unknown) {
           ? metadata.title
           : 'Untitled source',
       chunkIndex: metadata.chunkIndex,
+      ...(typeof metadata.pageNumber === 'number' ? { pageNumber: metadata.pageNumber } : {}),
       score: match._score ?? 0,
       citation: 0,
     }];
@@ -101,6 +108,7 @@ export async function answerQuery(input: unknown) {
       query,
       documents: matches.map(({ text }) => text),
       top_n: Math.min(topN, matches.length),
+      relevant_spans: { mode: 'enabled', threshold: 0.1, max_spans: 3 },
     }),
     signal: AbortSignal.timeout(30_000),
   });
@@ -111,20 +119,27 @@ export async function answerQuery(input: unknown) {
   if (!Array.isArray(rerankPayload.results)) {
     throw new Error('Cohere returned an invalid rerank response');
   }
-  const reranked = rerankPayload.results.flatMap(({ index: sourceIndex, relevance_score: score }, rank) => {
+  const reranked = rerankPayload.results.flatMap(({ index: sourceIndex, relevance_score: score, relevant_spans }, rank) => {
     const match = matches[sourceIndex];
     if (!match) return [];
-    return [{ ...match, score, citation: rank + 1 }];
+    return [{
+      ...match,
+      score,
+      citation: rank + 1,
+      relevantPassage: bestRelevantPassage(match.text, relevant_spans),
+    }];
   });
   const rerankMs = Math.round(performance.now() - rerankStartedAt);
   if (reranked.length === 0) throw new Error('Cohere returned no ranked document chunks');
 
-  const sources = reranked.map(({ citation, fileName, chunkIndex, text, score }) => ({
+  const sources = reranked.map(({ citation, fileName, chunkIndex, pageNumber, text, score, relevantPassage }) => ({
     citation,
     fileName,
     chunkIndex,
+    ...(pageNumber === undefined ? {} : { pageNumber }),
     snippet: text,
     score,
+    ...(relevantPassage ? { relevantPassage } : {}),
   }));
   const context = reranked.map(
     ({ citation, fileName, chunkIndex, text }) =>

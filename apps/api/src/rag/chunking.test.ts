@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { chunkText } from './chunking.js';
+import { chunkPages, chunkText } from './chunking.js';
 import { documentSettings, extractPdf } from './documents.js';
+import { bestRelevantPassage } from './relevant-passage.js';
 
 function makeSinglePagePdf(text: string): Buffer {
   const stream = `BT /F1 12 Tf 72 720 Td (${text}) Tj ET`;
@@ -34,6 +35,39 @@ test('chunks text with the requested overlap', () => {
   );
 });
 
+test('keeps PDF page numbers attached to each page-local chunk', () => {
+  assert.deepEqual(
+    chunkPages([
+      { pageNumber: 3, text: 'abcdefghij' },
+      { pageNumber: 4, text: 'klmnop' },
+    ], { chunkSize: 4, overlap: 1 }),
+    [
+      { text: 'abcd', pageNumber: 3 },
+      { text: 'defg', pageNumber: 3 },
+      { text: 'ghij', pageNumber: 3 },
+      { text: 'klmn', pageNumber: 4 },
+      { text: 'nop', pageNumber: 4 },
+    ],
+  );
+});
+
+test('selects the highest-scoring reranker span using Unicode codepoint offsets', () => {
+  assert.equal(
+    bestRelevantPassage('A 🧠 matters here.', [
+      { start: 2, end: 3, score: 0.4 },
+      { start: 4, end: 11, score: 0.8 },
+    ]),
+    'matters',
+  );
+});
+
+test('ignores malformed reranker spans', () => {
+  assert.equal(
+    bestRelevantPassage('source text', [{ start: -1, end: 6, score: 1 }]),
+    undefined,
+  );
+});
+
 test('returns no chunks for whitespace-only input', () => {
   assert.deepEqual(chunkText(' \n\t ', { chunkSize: 100, overlap: 10 }), []);
 });
@@ -60,6 +94,7 @@ test('rejects upload data without a PDF signature', async () => {
 });
 
 test('extracts text from a valid PDF upload', async () => {
-  const text = await extractPdf(makeSinglePagePdf('KnowledgeBase PDF test'));
-  assert.match(text, /KnowledgeBase PDF test/);
+  const pages = await extractPdf(makeSinglePagePdf('KnowledgeBase PDF test'));
+  assert.deepEqual(pages.map(({ pageNumber }) => pageNumber), [1]);
+  assert.match(pages[0].text, /KnowledgeBase PDF test/);
 });

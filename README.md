@@ -9,6 +9,7 @@ KnowledgeBase AI is a step-by-step mini RAG application built with React, Vite, 
 - Configurable character-based chunking with overlap
 - Pinecone document API with schema-integrated `text-embedding-3-small` embeddings and chunk metadata
 - Pinecone similarity retrieval, Cohere `rerank-v5.0-fast` reranking, and cited LLM answers
+- Clickable citations open a source inspector with document name, PDF page, chunk, and reranker-highlighted passage
 - Supporting snippets, request timings, token counts, and configurable approximate cost rates
 - Root npm workspaces — one install, development, build, and typecheck commands
 

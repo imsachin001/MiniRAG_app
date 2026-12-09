@@ -5,6 +5,16 @@ export type ChunkOptions = {
   overlap: number;
 };
 
+export type SourcePage = {
+  pageNumber: number;
+  text: string;
+};
+
+export type TextChunk = {
+  text: string;
+  pageNumber?: number;
+};
+
 export function chunkText(text: string, { chunkSize, overlap }: ChunkOptions): string[] {
   if (!Number.isInteger(chunkSize) || chunkSize < 1) {
     throw new HttpError('Chunk size must be a positive integer', 400);
@@ -35,4 +45,10 @@ export function chunkText(text: string, { chunkSize, overlap }: ChunkOptions): s
   }
 
   return chunks;
+}
+
+export function chunkPages(pages: SourcePage[], options: ChunkOptions): TextChunk[] {
+  return pages.flatMap(({ pageNumber, text }) =>
+    chunkText(text, options).map((chunk) => ({ text: chunk, pageNumber })),
+  );
 }

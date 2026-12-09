@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 type View = 'documents' | 'chat';
 type ApiStatus = 'checking' | 'online' | 'offline';
@@ -14,8 +14,10 @@ type ChatSource = {
   citation: number;
   fileName: string;
   chunkIndex: number;
+  pageNumber?: number;
   snippet: string;
   score: number;
+  relevantPassage?: string;
 };
 
 type ChatResult = {
@@ -41,6 +43,40 @@ type ChatEntry = {
   question: string;
   result: ChatResult;
 };
+
+function answerWithCitations(
+  answer: string,
+  sources: ChatSource[],
+  onSelect: (source: ChatSource) => void,
+): ReactNode[] {
+  const elements: ReactNode[] = [];
+  const citationPattern = /\[(\d+)\]/g;
+  let cursor = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = citationPattern.exec(answer)) !== null) {
+    if (match.index > cursor) elements.push(answer.slice(cursor, match.index));
+    const citationText = match[0];
+    const citationNumber = Number(match[1]);
+    const citationIndex = match.index;
+    const source = sources.find(({ citation }) => citation === citationNumber);
+    elements.push(source ? (
+      <button
+        aria-label={`Inspect source ${source.citation}: ${source.fileName}`}
+        className="inline-citation"
+        key={`citation-${citationIndex}`}
+        onClick={() => onSelect(source)}
+        type="button"
+      >
+        {citationText}
+      </button>
+    ) : citationText);
+    cursor = citationPattern.lastIndex;
+  }
+
+  if (cursor < answer.length) elements.push(answer.slice(cursor));
+  return elements;
+}
 
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init);
@@ -70,6 +106,7 @@ export default function App() {
   const [fileNameDraft, setFileNameDraft] = useState('');
   const [queryDraft, setQueryDraft] = useState('');
   const [chatEntries, setChatEntries] = useState<ChatEntry[]>([]);
+  const [selectedSource, setSelectedSource] = useState<ChatSource | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -94,6 +131,15 @@ export default function App() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!selectedSource) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSelectedSource(null);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [selectedSource]);
 
   async function processDocument(file: File | undefined, text?: string, fileName?: string) {
     setBusy(true);
@@ -368,7 +414,7 @@ export default function App() {
                       <div className="question-bubble"><span className="question-avatar">You</span><strong>{question}</strong></div>
                       <div className="answer-body">
                         <div className="answer-title"><span className="answer-spark">✦</span><strong>KnowledgeBase AI</strong></div>
-                        <p className="answer-text">{result.answer}</p>
+                        <p className="answer-text">{answerWithCitations(result.answer, result.sources, setSelectedSource)}</p>
                         {result.sources.length > 0 && (
                           <div className="sources">
                             <h3>Supporting sources <span>{result.sources.length}</span></h3>
@@ -378,10 +424,14 @@ export default function App() {
                                   <div className="source-heading">
                                     <span className="citation-badge">[{source.citation}]</span>
                                     <strong>{source.fileName}</strong>
+                                    {source.pageNumber !== undefined && <span>Page {source.pageNumber}</span>}
                                     <span>Chunk {source.chunkIndex + 1}</span>
                                     <span className="relevance-score">{Math.round(source.score * 100)}% match</span>
                                   </div>
                                   <p>{source.snippet}</p>
+                                  <button className="inspect-source-button" onClick={() => setSelectedSource(source)} type="button">
+                                    Inspect source <span>→</span>
+                                  </button>
                                 </article>
                               ))}
                             </div>
@@ -427,6 +477,78 @@ export default function App() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {selectedSource && (
+        <div className="source-inspection-overlay">
+          <button
+            aria-label="Close source inspection"
+            className="source-panel-backdrop"
+            onClick={() => setSelectedSource(null)}
+            type="button"
+          />
+          <aside
+            aria-labelledby="source-panel-title"
+            aria-modal="true"
+            className="source-inspection-panel"
+            role="dialog"
+          >
+            <header className="source-panel-header">
+              <div>
+                <p className="eyebrow">CITATION [{selectedSource.citation}]</p>
+                <h2 id="source-panel-title">Source inspection</h2>
+              </div>
+              <button
+                aria-label="Close source inspection"
+                className="dialog-close"
+                onClick={() => setSelectedSource(null)}
+                type="button"
+              >
+                ×
+              </button>
+            </header>
+
+            <dl className="source-metadata">
+              <div>
+                <dt>Original document</dt>
+                <dd>{selectedSource.fileName}</dd>
+              </div>
+              <div>
+                <dt>Page number</dt>
+                <dd>{selectedSource.pageNumber !== undefined
+                  ? `Page ${selectedSource.pageNumber}`
+                  : selectedSource.fileName.toLowerCase().endsWith('.pdf')
+                    ? 'Not recorded for this indexed PDF'
+                    : 'Not applicable to text sources'}</dd>
+              </div>
+              <div>
+                <dt>Chunk index</dt>
+                <dd>{selectedSource.chunkIndex + 1}</dd>
+              </div>
+            </dl>
+
+            <section className="source-panel-section">
+              <h3>Highlighted relevant passage</h3>
+              {selectedSource.relevantPassage ? (
+                <blockquote className="relevant-passage">
+                  <mark>{selectedSource.relevantPassage}</mark>
+                </blockquote>
+              ) : (
+                <p className="passage-unavailable">The reranker did not return a specific passage for this source.</p>
+              )}
+            </section>
+
+            <section className="source-panel-section retrieved-chunk">
+              <h3>Retrieved chunk <span>#{selectedSource.chunkIndex + 1}</span></h3>
+              <p>{selectedSource.snippet}</p>
+            </section>
+
+            <div className="source-panel-footer">
+              <span className="relevance-score">{Math.round(selectedSource.score * 100)}% relevance</span>
+              <span>Retrieved and reranked for this answer</span>
+            </div>
+          </aside>
         </div>
       )}
     </main>

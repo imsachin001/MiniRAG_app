@@ -5,6 +5,7 @@ export type ChunkMetadata = {
   chunkIndex: number;
   chunkCount: number;
   createdAt: string;
+  pageNumber?: number;
 };
 
 export type RetrievedChunk = {
@@ -13,6 +14,8 @@ export type RetrievedChunk = {
   documentId: string;
   fileName: string;
   chunkIndex: number;
+  pageNumber?: number;
   score: number;
   citation: number;
+  relevantPassage?: string;
 };

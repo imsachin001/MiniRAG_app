@@ -5,12 +5,13 @@ import { performance } from 'node:perf_hooks';
 import { HttpError } from '../http-error.js';
 import { index } from './clients.js';
 import { numericEnv } from './config.js';
-import { chunkText } from './chunking.js';
+import { chunkPages, chunkText, type SourcePage, type TextChunk } from './chunking.js';
 import type { ChunkMetadata } from './types.js';
 
 export type DocumentInput = {
   fileName: string;
   text: string;
+  pages?: SourcePage[];
   chunkSize: number;
   overlap: number;
 };
@@ -22,14 +23,14 @@ export type DocumentSummary = {
   createdAt: string;
 };
 
-export async function extractPdf(buffer: Buffer): Promise<string> {
+export async function extractPdf(buffer: Buffer): Promise<SourcePage[]> {
   if (buffer.length < 5 || buffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
     throw new HttpError('The uploaded file is not a valid PDF', 400);
   }
   const parser = new PDFParse({ data: new Uint8Array(buffer) });
   try {
     const result = await parser.getText();
-    return result.text;
+    return result.pages.map(({ num, text }) => ({ pageNumber: num, text }));
   } finally {
     await parser.destroy();
   }
@@ -37,10 +38,10 @@ export async function extractPdf(buffer: Buffer): Promise<string> {
 
 export async function ingestDocument(input: DocumentInput) {
   const startedAt = performance.now();
-  const chunks = chunkText(input.text, {
-    chunkSize: input.chunkSize,
-    overlap: input.overlap,
-  });
+  const chunkOptions = { chunkSize: input.chunkSize, overlap: input.overlap };
+  const chunks: TextChunk[] = input.pages
+    ? chunkPages(input.pages, chunkOptions)
+    : chunkText(input.text, chunkOptions).map((text) => ({ text }));
   if (chunks.length === 0) throw new HttpError('The document contains no extractable text', 400);
   if (chunks.length > 500) {
     throw new HttpError('This document creates more than 500 chunks; increase chunk size or split the document', 413);
@@ -52,7 +53,7 @@ export async function ingestDocument(input: DocumentInput) {
   const fileName = path.basename(input.fileName.replace(/\\/g, '/')).slice(0, 200);
   let embeddingTokens = 0;
   for (let offset = 0; offset < chunks.length; offset += 32) {
-    const documents = chunks.slice(offset, offset + 32).map((text, batchIndex) => {
+    const documents = chunks.slice(offset, offset + 32).map(({ text, pageNumber }, batchIndex) => {
       const chunkIndex = offset + batchIndex;
       return {
         _id: `chunk:${documentId}:${chunkIndex}`,
@@ -64,6 +65,7 @@ export async function ingestDocument(input: DocumentInput) {
         chunkIndex,
         chunkCount: chunks.length,
         createdAt,
+        ...(pageNumber === undefined ? {} : { pageNumber }),
       } satisfies { title: string; chunk_text: string } & ChunkMetadata & { _id: string };
     });
     const upsertResult = await documentIndex.documents.upsert({ documents });
