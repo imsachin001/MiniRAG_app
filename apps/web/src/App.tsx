@@ -40,11 +40,10 @@ type ChatResult = {
   };
 };
 
-type ChatEntry = {
-  id: string;
-  question: string;
-  result: ChatResult;
-};
+type ChatEntry =
+  | { id: string; question: string; status: 'pending' }
+  | { id: string; question: string; status: 'failed'; error: string }
+  | { id: string; question: string; status: 'complete'; result: ChatResult };
 
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init);
@@ -168,24 +167,43 @@ export default function App() {
     event.preventDefault();
     const question = queryDraft.trim();
     if (!question || busy) return;
+    const history = chatEntries
+      .filter((entry): entry is Extract<ChatEntry, { status: 'complete' }> => entry.status === 'complete')
+      .slice(-3)
+      .flatMap(({ question: previousQuestion, result }) => [
+        { role: 'user' as const, content: previousQuestion.slice(0, 6000) },
+        { role: 'assistant' as const, content: result.answer.slice(0, 6000) },
+      ]);
+    const id = crypto.randomUUID();
+    setChatEntries((current) => [...current, { id, question, status: 'pending' }]);
     setBusy(true);
     setError('');
     try {
       const result = await apiJson<ChatResult>('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: question, topK, topN }),
+        body: JSON.stringify({ query: question, topK, topN, history }),
       });
-      setChatEntries((current) => [
-        { id: crypto.randomUUID(), question, result },
-        ...current,
-      ].slice(0, 20));
+      setChatEntries((current) => current.map((entry) =>
+        entry.id === id ? { id, question, status: 'complete', result } : entry,
+      ));
       setQueryDraft('');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not answer the question');
+      const message = cause instanceof Error ? cause.message : 'Could not answer the question';
+      setChatEntries((current) => current.map((entry) =>
+        entry.id === id ? { id, question, status: 'failed', error: message } : entry,
+      ));
     } finally {
       setBusy(false);
     }
+  }
+
+  function startNewChat() {
+    if (busy) return;
+    setChatEntries([]);
+    setSelectedSource(null);
+    setQueryDraft('');
+    setError('');
   }
 
   return (
@@ -337,6 +355,9 @@ export default function App() {
                   <h1>Ask your knowledge base</h1>
                   <p className="subtitle">Get answers grounded in your documents, with source citations.</p>
                 </div>
+                <div className="heading-actions">
+                  <button className="secondary-button" disabled={busy || chatEntries.length === 0} onClick={startNewChat} type="button">＋ New chat</button>
+                </div>
               </div>
 
               <form className="question-card" onSubmit={(event) => void onAsk(event)}>
@@ -377,78 +398,92 @@ export default function App() {
                 </div>
               ) : (
                 <div className="answer-list">
-                  {chatEntries.map(({ id, question, result }) => (
-                    <article className="answer-card" key={id}>
-                      <div className="question-bubble"><span className="question-avatar">You</span><strong>{question}</strong></div>
-                      <div className="answer-body">
-                        <div className="answer-title"><span className="answer-spark">✦</span><strong>KnowledgeBase AI</strong></div>
-                        <div className="answer-markdown">
-                          <ReactMarkdown
-                            remarkPlugins={[remarkGfm]}
-                            components={{
-                              a: ({ href, children }) => {
-                                const citation = href?.match(/^#source-(\d+)$/);
-                                const source = citation
-                                  ? result.sources.find(({ citation: number }) => number === Number(citation[1]))
-                                  : undefined;
-                                if (source) {
-                                  return (
-                                    <button
-                                      aria-label={`Inspect source ${source.citation}: ${source.fileName}`}
-                                      className="inline-citation"
-                                      onClick={() => setSelectedSource(source)}
-                                      type="button"
-                                    >
-                                      {children}
-                                    </button>
-                                  );
-                                }
-                                return <a href={href} rel="noreferrer" target="_blank">{children}</a>;
-                              },
-                              table: ({ children }) => (
-                                <div className="answer-table-scroll">
-                                  <table>{children}</table>
+                  {chatEntries.map((entry) => {
+                    const result = entry.status === 'complete' ? entry.result : undefined;
+                    return (
+                      <article className="answer-card" key={entry.id}>
+                        <div className="question-bubble"><span className="question-avatar">You</span><strong>{entry.question}</strong></div>
+                        {entry.status === 'pending' && (
+                          <div className="answer-pending" role="status"><span className="spinner" />Generating a grounded answer...</div>
+                        )}
+                        {entry.status === 'failed' && (
+                          <div className="answer-failed" role="alert">
+                            This response failed. Your previous messages are preserved; you can try again.
+                            <span>{entry.error}</span>
+                          </div>
+                        )}
+                        {result && (
+                          <div className="answer-body">
+                            <div className="answer-title"><span className="answer-spark">✦</span><strong>KnowledgeBase AI</strong></div>
+                            <div className="answer-markdown">
+                              <ReactMarkdown
+                                remarkPlugins={[remarkGfm]}
+                                components={{
+                                  a: ({ href, children }) => {
+                                    const citation = href?.match(/^#source-(\d+)$/);
+                                    const source = citation
+                                      ? result.sources.find(({ citation: number }) => number === Number(citation[1]))
+                                      : undefined;
+                                    if (source) {
+                                      return (
+                                        <button
+                                          aria-label={`Inspect source ${source.citation}: ${source.fileName}`}
+                                          className="inline-citation"
+                                          onClick={() => setSelectedSource(source)}
+                                          type="button"
+                                        >
+                                          {children}
+                                        </button>
+                                      );
+                                    }
+                                    return <a href={href} rel="noreferrer" target="_blank">{children}</a>;
+                                  },
+                                  table: ({ children }) => (
+                                    <div className="answer-table-scroll">
+                                      <table>{children}</table>
+                                    </div>
+                                  ),
+                                }}
+                              >
+                                {result.answer.replace(/\[(\d+)\]/g, '[$1](#source-$1)')}
+                              </ReactMarkdown>
+                            </div>
+                            {result.sources.length > 0 && (
+                              <div className="sources">
+                                <h3>Supporting sources <span>{result.sources.length}</span></h3>
+                                <div className="source-list">
+                                  {result.sources.map((source) => (
+                                    <article className="source-card" key={`${entry.id}-${source.citation}`}>
+                                      <div className="source-heading">
+                                        <span className="citation-badge">[{source.citation}]</span>
+                                        <strong>{source.fileName}</strong>
+                                        {source.pageNumber !== undefined && <span>Page {source.pageNumber}</span>}
+                                        <span>Chunk {source.chunkIndex + 1}</span>
+                                        <span className="relevance-score">{Math.round(source.score * 100)}% match</span>
+                                      </div>
+                                      <p>{source.snippet}</p>
+                                      <button className="inspect-source-button" onClick={() => setSelectedSource(source)} type="button">
+                                        Inspect source <span>→</span>
+                                      </button>
+                                    </article>
+                                  ))}
                                 </div>
-                              ),
-                            }}
-                          >
-                            {result.answer.replace(/\[(\d+)\]/g, '[$1](#source-$1)')}
-                          </ReactMarkdown>
-                        </div>
-                        {result.sources.length > 0 && (
-                          <div className="sources">
-                            <h3>Supporting sources <span>{result.sources.length}</span></h3>
-                            <div className="source-list">
-                              {result.sources.map((source) => (
-                                <article className="source-card" key={`${id}-${source.citation}`}>
-                                  <div className="source-heading">
-                                    <span className="citation-badge">[{source.citation}]</span>
-                                    <strong>{source.fileName}</strong>
-                                    {source.pageNumber !== undefined && <span>Page {source.pageNumber}</span>}
-                                    <span>Chunk {source.chunkIndex + 1}</span>
-                                    <span className="relevance-score">{Math.round(source.score * 100)}% match</span>
-                                  </div>
-                                  <p>{source.snippet}</p>
-                                  <button className="inspect-source-button" onClick={() => setSelectedSource(source)} type="button">
-                                    Inspect source <span>→</span>
-                                  </button>
-                                </article>
-                              ))}
+                              </div>
+                            )}
+                            <div className="answer-metrics">
+                              <span>⏱ {result.timings.totalMs} ms
+                                <span className="metric-detail">Pinecone embed + search {result.timings.pineconeSearchMs} · Rerank {result.timings.rerankMs} · Generate {result.timings.generationMs} ms</span>
+                              </span>
+                              <span>◉ {result.usage.embeddingTokens + result.usage.inputTokens + result.usage.outputTokens + result.usage.rerankEstimatedTokens} tokens
+                                <span className="metric-detail">Embedding {result.usage.embeddingTokens} · Rerank ~{result.usage.rerankEstimatedTokens} · LLM {result.usage.inputTokens} in / {result.usage.outputTokens} out</span>
+                              </span>
+                              <strong>{formatCost(result.usage.estimatedCostUsd)} approx.</strong>
                             </div>
                           </div>
                         )}
-                        <div className="answer-metrics">
-                          <span>⏱ {result.timings.totalMs} ms
-                            <span className="metric-detail">Pinecone embed + search {result.timings.pineconeSearchMs} · Rerank {result.timings.rerankMs} · Generate {result.timings.generationMs} ms</span>
-                          </span>
-                          <span>◉ {result.usage.embeddingTokens + result.usage.inputTokens + result.usage.outputTokens + result.usage.rerankEstimatedTokens} tokens
-                            <span className="metric-detail">Embedding {result.usage.embeddingTokens} · Rerank ~{result.usage.rerankEstimatedTokens} · LLM {result.usage.inputTokens} in / {result.usage.outputTokens} out</span>
-                          </span>
-                          <strong>{formatCost(result.usage.estimatedCostUsd)} approx.</strong>
-                        </div>
-                      </div>
-                    </article>
-                  ))}
+                      </article>
+                    );
+                  })}
                 </div>
               )}
             </>

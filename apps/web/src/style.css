@@ -167,6 +167,9 @@ h1 { margin-bottom: 5px; font-size: 28px; letter-spacing: -.9px; color: #242435;
 .question-bubble { display: flex; align-items: center; gap: 9px; min-height: 48px; padding: 10px 15px; border-bottom: 1px solid #f0eff4; background: #fdfdff; }
 .question-avatar { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: #5c6e9d; background: #edf1fc; font-size: 8px; font-weight: 700; }
 .question-bubble strong { color: #4a4959; font-size: 11px; font-weight: 600; }
+.answer-pending { display: flex; align-items: center; gap: 10px; padding: 19px 16px; color: #6d6680; font-size: 12px; }
+.answer-failed { padding: 13px 16px; color: #984b53; background: #fff8f8; font-size: 11px; line-height: 1.6; }
+.answer-failed span { display: block; margin-top: 4px; overflow-wrap: anywhere; }
 .answer-body { padding: 15px; }
 .answer-title { display: flex; align-items: center; gap: 7px; color: #51456f; font-size: 10px; }
 .answer-spark { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; color: #7459d9; background: #f2efff; }

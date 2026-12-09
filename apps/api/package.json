@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "tsx --test src/rag/chunking.test.ts"
+    "test": "tsx --test src/rag/chunking.test.ts src/rag/conversation.test.ts"
   },
   "dependencies": {
     "@pinecone-database/pinecone": "^9.2.0",
