@@ -75,6 +75,7 @@ export default function App() {
   const [chatEntries, setChatEntries] = useState<ChatEntry[]>([]);
   const [selectedSource, setSelectedSource] = useState<ChatSource | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const chatHistoryRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -107,6 +108,12 @@ export default function App() {
     window.addEventListener('keydown', closeOnEscape);
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [selectedSource]);
+
+  useEffect(() => {
+    if (view === 'chat' && chatHistoryRef.current) {
+      chatHistoryRef.current.scrollTop = chatHistoryRef.current.scrollHeight;
+    }
+  }, [chatEntries, view]);
 
   async function processDocument(file: File | undefined, text?: string, fileName?: string) {
     setBusy(true);
@@ -244,7 +251,7 @@ export default function App() {
         </div>
       </aside>
 
-      <section className="main-panel">
+      <section className={`main-panel ${view === 'chat' ? 'chat-main-panel' : ''}`}>
         <header className="topbar">
           <div className="breadcrumbs">Knowledge base <span>/</span> <strong>{view === 'documents' ? 'Documents' : 'Ask questions'}</strong></div>
           <nav className="view-tabs" aria-label="Workspace views">
@@ -254,7 +261,7 @@ export default function App() {
           <button className="help-button" type="button" aria-label="Help">?</button>
         </header>
 
-        <div className="content">
+        <div className={`content ${view === 'chat' ? 'chat-content' : ''}`}>
           {error && (
             <div className="error-banner" role="alert">
               <span>{error}</span>
@@ -348,7 +355,7 @@ export default function App() {
               )}
             </>
           ) : (
-            <>
+            <div className="chat-page">
               <div className="page-heading chat-heading">
                 <div>
                   <p className="eyebrow">GROUNDED IN YOUR SOURCES</p>
@@ -360,29 +367,6 @@ export default function App() {
                 </div>
               </div>
 
-              <form className="question-card" onSubmit={(event) => void onAsk(event)}>
-                <label className="question-label" htmlFor="question">What would you like to know?</label>
-                <textarea
-                  id="question"
-                  maxLength={2000}
-                  onChange={(event) => setQueryDraft(event.target.value)}
-                  placeholder="Ask a question about your documents..."
-                  value={queryDraft}
-                />
-                <div className="question-controls">
-                  <label>Retrieve top-K
-                    <input min={1} max={30} onChange={(event) => setTopK(Number(event.target.value))} type="number" value={topK} />
-                  </label>
-                  <label>Rerank top-N
-                    <input min={1} max={10} onChange={(event) => setTopN(Number(event.target.value))} type="number" value={topN} />
-                  </label>
-                  <span className="query-hint">Results are reranked before they reach the language model.</span>
-                  <button className="primary-button" disabled={busy || !queryDraft.trim() || documents.length === 0} type="submit">
-                    {busy ? <><span className="spinner light" /> Thinking</> : <>Ask question <span>↑</span></>}
-                  </button>
-                </div>
-              </form>
-
               {documents.length === 0 && (
                 <div className="chat-empty-note">
                   <span>ⓘ</span> Add a document first to ask questions against your knowledge base.
@@ -391,13 +375,16 @@ export default function App() {
               )}
 
               {chatEntries.length === 0 ? (
-                <div className="chat-placeholder">
-                  <span className="chat-placeholder-icon">✧</span>
-                  <strong>Your cited answers will appear here</strong>
-                  <p>Ask a question after adding one or more sources.</p>
+                <div aria-label="Conversation" className="chat-history" ref={chatHistoryRef} role="log" tabIndex={0}>
+                  <div className="chat-placeholder">
+                    <span className="chat-placeholder-icon">✧</span>
+                    <strong>Your cited answers will appear here</strong>
+                    <p>Ask a question after adding one or more sources.</p>
+                  </div>
                 </div>
               ) : (
-                <div className="answer-list">
+                <div aria-label="Conversation" className="chat-history" ref={chatHistoryRef} role="log" tabIndex={0}>
+                  <div className="answer-list">
                   {chatEntries.map((entry) => {
                     const result = entry.status === 'complete' ? entry.result : undefined;
                     return (
@@ -484,9 +471,33 @@ export default function App() {
                       </article>
                     );
                   })}
+                  </div>
                 </div>
               )}
-            </>
+
+              <form className="question-card" onSubmit={(event) => void onAsk(event)}>
+                <label className="question-label" htmlFor="question">What would you like to know?</label>
+                <textarea
+                  id="question"
+                  maxLength={2000}
+                  onChange={(event) => setQueryDraft(event.target.value)}
+                  placeholder="Ask a question about your documents..."
+                  value={queryDraft}
+                />
+                <div className="question-controls">
+                  <label>Retrieve top-K
+                    <input min={1} max={30} onChange={(event) => setTopK(Number(event.target.value))} type="number" value={topK} />
+                  </label>
+                  <label>Rerank top-N
+                    <input min={1} max={10} onChange={(event) => setTopN(Number(event.target.value))} type="number" value={topN} />
+                  </label>
+                  <span className="query-hint">Results are reranked before they reach the language model.</span>
+                  <button className="primary-button" disabled={busy || !queryDraft.trim() || documents.length === 0} type="submit">
+                    {busy ? <><span className="spinner light" /> Thinking</> : <>Ask question <span>↑</span></>}
+                  </button>
+                </div>
+              </form>
+            </div>
           )}
         </div>
       </section>
