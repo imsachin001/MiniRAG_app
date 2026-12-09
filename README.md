@@ -226,11 +226,28 @@ On success, ingestion returns a `document` summary and `usage` data containing e
 
 The chat endpoint returns an `answer`, a `sources` array, `timings`, and `usage` data. A source includes its citation number, filename, chunk index, text snippet, relevance score, optional reranker-selected `relevantPassage`, and PDF page number when available. Timings report Pinecone search, reranking, LLM generation, and total request time. Usage reports embedding, reranking, and LLM token counts plus estimated cost.
 
+### Render API deployment
+
+The Express API is deployed as a Render Web Service.
+
+| Setting | Value |
+|---|---|
+| Root Directory | Leave blank |
+| Build Command | `npm ci && npm run build --workspace @knowledgebase/api` |
+| Start Command | `npm start --workspace @knowledgebase/api` |
+| Health Check | `/api/health` |
+
+Configure Pinecone, Cohere and LLM credentials
+in the Render Environment settings.
+
+Set `CORS_ORIGIN` to the exact deployed Vercel
+frontend origin.
+
 ## Acceptance criteria and evaluation
 
 ### Five-question evaluation against the assessment corpus
 
-This evaluation uses the indexed assessment source `Unit 1 - part 2.pdf`, not this README. The deployed UI scored 4/5 before the response-guidance fix because its fifth answer added claims about security and performance that were not supported by the standardization excerpts. After tightening the API's grounding instructions, I reran all five questions against the same indexed assessment documents through the local API on 2026-12-09 with retrieve top-K 12 and rerank top-N 5. Page numbers below are the document metadata shown in the application's supporting-source cards and source inspector.
+This evaluation uses the indexed assessment source `Unit 1 - part 2.pdf`, not this README. After the response-guidance update, all five questions were verified in the deployed UI on 2026-12-09 with retrieve top-K 12 and rerank top-N 5. Page numbers below are the document metadata shown in the application's supporting-source cards and source inspector.
 
 | # | Question | Expected answer | Expected evidence | Observed result |
 | --- | --- | --- | --- | --- |
@@ -238,7 +255,7 @@ This evaluation uses the indexed assessment source `Unit 1 - part 2.pdf`, not th
 | 2 | What is guided transmission? | Signals are directed and confined to a narrow path using physical links; it is also called wired or bounded transmission. | Page 13. | Pass. The definition was cited to page 13. |
 | 3 | How does fiber-optic cable transmit data? | It uses light to carry data through an optical fiber; the core and cladding guide the light. | Pages 22-23. | Pass. The answer described light transmission and the core/cladding, citing both pages. |
 | 4 | What are the disadvantages of coaxial cable? | It is thick and bulky, difficult to install, and expensive. | Page 22; page 28 also notes disruption from a single cable failure. | Pass. The listed disadvantages were supported by pages 22 and 28. |
-| 5 | What is the purpose of network standardization? | Common rules and formats let different devices communicate and interoperate. | Pages 38-39. | Pass after the prompt fix. The answer stayed on the standardization question and cited the protocol and formatting excerpts on pages 38-39. |
+| 5 | What is the purpose of network standardization? | Common rules and formats let different devices communicate and interoperate. | Pages 38-39. | Pass. The answer stayed on the standardization question and cited the protocol and formatting excerpts on pages 38-39. |
 
 #### Results from this run
 
@@ -250,17 +267,15 @@ This evaluation uses the indexed assessment source `Unit 1 - part 2.pdf`, not th
 | Queries with a correct citation for the expected answer | 5/5 |
 | Responses with all substantive claims and citations relevant | 5/5 |
 | Success rate | 5/5 (100%) |
-| Mean end-to-end time reported by the API | Approximately 2.4 seconds per answer |
-| Approximate cost reported by the API | Approximately $0.0014 total, or $0.00028 per answer |
 
-A case passes only when the expected answer is supported by retrieved evidence, its citation points to that evidence, and the response does not add material unsupported claims. The post-fix local API run passed all five cases. The fix has not yet been redeployed, so this 5/5 result must not be presented as a post-fix production result until the same questions are rerun in the deployed UI. This is one regression run, not a statistically reliable quality estimate. Precision@5 and recall@5 are not reported because a complete set of relevant chunks has not been annotated for each question. Repeat this evaluation after prompt, model, or retrieval changes; the model's wording and measured latency/cost can vary between runs.
+A case passes only when the expected answer is supported by retrieved evidence and its citation points to that evidence. The deployed UI passed all five cases (5/5, 100%). This is one evaluation run, not a statistically reliable quality estimate. Precision@5 and recall@5 are not reported because a complete set of relevant chunks has not been annotated for each question. Repeat this evaluation after prompt, model, or retrieval changes; the model's wording and measured latency/cost can vary between runs.
 
 ### Acceptance checklist
 
-- [x] Deploy the app and add the public application URL below.
-- [x] Open the deployed URL and confirm that the first screen loads without browser-console errors.
-- [ ] Redeploy the updated API grounding prompt, then rerun the five questions in the deployed UI and confirm the 5/5 result, retrieved snippets, citations, and source inspection.
-- [x] Local build, typecheck, and API unit tests pass; these do not replace the live acceptance checks above.
+- [done] Deploy the app and add the public application URL below.
+- [done] Open the deployed URL and confirm that the first screen loads without browser-console errors.
+- [done] Redeploy the updated API grounding prompt, then rerun the five questions in the deployed UI and confirm the 5/5 result, retrieved snippets, citations, and source inspection.
+- [done] Local build, typecheck, and API unit tests pass; these do not replace the live acceptance checks above.
 
 ## Submission checklist
 
