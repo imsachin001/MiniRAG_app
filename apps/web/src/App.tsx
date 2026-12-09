@@ -389,7 +389,7 @@ export default function App() {
                     const result = entry.status === 'complete' ? entry.result : undefined;
                     return (
                       <article className="answer-card" key={entry.id}>
-                        <div className="question-bubble"><span className="question-avatar">You</span><strong>{entry.question}</strong></div>
+                        <div className="question-bubble"><strong>{entry.question}</strong></div>
                         {entry.status === 'pending' && (
                           <div className="answer-pending" role="status"><span className="spinner" />Generating a grounded answer...</div>
                         )}

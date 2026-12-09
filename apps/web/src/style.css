@@ -175,9 +175,8 @@ h1 { margin-bottom: 5px; font-size: 28px; letter-spacing: -.9px; color: #242435;
 .chat-placeholder p { margin: 5px 0 0; font-size: 10px; }
 .answer-list { display: grid; gap: 15px; margin-top: 18px; }
 .answer-card { overflow: hidden; border: 1px solid #ecebf2; border-radius: 9px; background: #fff; }
-.question-bubble { display: flex; align-items: center; gap: 9px; min-height: 48px; padding: 10px 15px; border-bottom: 1px solid #f0eff4; background: #fdfdff; }
-.question-avatar { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: #5c6e9d; background: #edf1fc; font-size: 8px; font-weight: 700; }
-.question-bubble strong { color: #4a4959; font-size: 11px; font-weight: 600; }
+.question-bubble { display: flex; justify-content: flex-end; padding: 14px 16px 4px; background: #fff; }
+.question-bubble strong { max-width: min(82%, 640px); padding: 11px 16px; border-radius: 18px 18px 4px 18px; color: #403b54; background: #f0edff; font-size: 14px; font-weight: 500; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap; }
 .answer-pending { display: flex; align-items: center; gap: 10px; padding: 19px 16px; color: #6d6680; font-size: 12px; }
 .answer-failed { padding: 13px 16px; color: #984b53; background: #fff8f8; font-size: 11px; line-height: 1.6; }
 .answer-failed span { display: block; margin-top: 4px; overflow-wrap: anywhere; }
@@ -301,4 +300,5 @@ h1 { margin-bottom: 5px; font-size: 28px; letter-spacing: -.9px; color: #242435;
   .chat-main-panel .topbar { flex-basis: 55px; }
   .chat-content { padding: 16px 14px 10px; }
   .chat-page > .question-card textarea { min-height: 76px; }
+  .question-bubble strong { max-width: 92%; font-size: 13px; }
 }
