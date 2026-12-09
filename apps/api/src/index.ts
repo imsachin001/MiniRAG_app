@@ -1,11 +1,15 @@
 import cors from 'cors';
-import 'dotenv/config';
+import { config as loadEnv } from 'dotenv';
 import express from 'express';
 import multer from 'multer';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ZodError } from 'zod';
 import { HttpError } from './http-error.js';
 import { documentSettings, extractPdf, ingestDocument, listDocuments, deleteDocument } from './rag/documents.js';
 import { answerQuery } from './rag/query.js';
+
+loadEnv({ path: resolve(dirname(fileURLToPath(import.meta.url)), '../../../.env') });
 
 const app = express();
 const port = Number(process.env.PORT ?? 3001);
