@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
 type View = 'documents' | 'chat';
 type ApiStatus = 'checking' | 'online' | 'offline';
@@ -43,40 +45,6 @@ type ChatEntry = {
   question: string;
   result: ChatResult;
 };
-
-function answerWithCitations(
-  answer: string,
-  sources: ChatSource[],
-  onSelect: (source: ChatSource) => void,
-): ReactNode[] {
-  const elements: ReactNode[] = [];
-  const citationPattern = /\[(\d+)\]/g;
-  let cursor = 0;
-  let match: RegExpExecArray | null;
-
-  while ((match = citationPattern.exec(answer)) !== null) {
-    if (match.index > cursor) elements.push(answer.slice(cursor, match.index));
-    const citationText = match[0];
-    const citationNumber = Number(match[1]);
-    const citationIndex = match.index;
-    const source = sources.find(({ citation }) => citation === citationNumber);
-    elements.push(source ? (
-      <button
-        aria-label={`Inspect source ${source.citation}: ${source.fileName}`}
-        className="inline-citation"
-        key={`citation-${citationIndex}`}
-        onClick={() => onSelect(source)}
-        type="button"
-      >
-        {citationText}
-      </button>
-    ) : citationText);
-    cursor = citationPattern.lastIndex;
-  }
-
-  if (cursor < answer.length) elements.push(answer.slice(cursor));
-  return elements;
-}
 
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init);
@@ -414,7 +382,39 @@ export default function App() {
                       <div className="question-bubble"><span className="question-avatar">You</span><strong>{question}</strong></div>
                       <div className="answer-body">
                         <div className="answer-title"><span className="answer-spark">✦</span><strong>KnowledgeBase AI</strong></div>
-                        <p className="answer-text">{answerWithCitations(result.answer, result.sources, setSelectedSource)}</p>
+                        <div className="answer-markdown">
+                          <ReactMarkdown
+                            remarkPlugins={[remarkGfm]}
+                            components={{
+                              a: ({ href, children }) => {
+                                const citation = href?.match(/^#source-(\d+)$/);
+                                const source = citation
+                                  ? result.sources.find(({ citation: number }) => number === Number(citation[1]))
+                                  : undefined;
+                                if (source) {
+                                  return (
+                                    <button
+                                      aria-label={`Inspect source ${source.citation}: ${source.fileName}`}
+                                      className="inline-citation"
+                                      onClick={() => setSelectedSource(source)}
+                                      type="button"
+                                    >
+                                      {children}
+                                    </button>
+                                  );
+                                }
+                                return <a href={href} rel="noreferrer" target="_blank">{children}</a>;
+                              },
+                              table: ({ children }) => (
+                                <div className="answer-table-scroll">
+                                  <table>{children}</table>
+                                </div>
+                              ),
+                            }}
+                          >
+                            {result.answer.replace(/\[(\d+)\]/g, '[$1](#source-$1)')}
+                          </ReactMarkdown>
+                        </div>
                         {result.sources.length > 0 && (
                           <div className="sources">
                             <h3>Supporting sources <span>{result.sources.length}</span></h3>
