@@ -45,8 +45,14 @@ type ChatEntry =
   | { id: string; question: string; status: 'failed'; error: string }
   | { id: string; question: string; status: 'complete'; result: ChatResult };
 
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, '') ?? '';
+
+function apiUrl(path: string): string {
+  return `${API_BASE_URL}${path}`;
+}
+
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, init);
+  const response = await fetch(apiUrl(url), init);
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { error?: string };
     throw new Error(body.error || `Request failed (${response.status})`);
@@ -79,7 +85,7 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    void fetch('/api/health')
+    void fetch(apiUrl('/api/health'))
       .then((response) => {
         if (!response.ok) throw new Error('API is unavailable');
         if (active) setApiStatus('online');
@@ -159,7 +165,7 @@ export default function App() {
     if (!window.confirm(`Delete "${document.fileName}" and its indexed chunks?`)) return;
     setError('');
     try {
-      const response = await fetch(`/api/documents/${document.id}`, { method: 'DELETE' });
+      const response = await fetch(apiUrl(`/api/documents/${document.id}`), { method: 'DELETE' });
       if (!response.ok) {
         const body = await response.json().catch(() => ({})) as { error?: string };
         throw new Error(body.error || `Delete failed (${response.status})`);

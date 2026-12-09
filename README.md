@@ -182,6 +182,20 @@ If no matching chunks are found, the API returns a message indicating that the k
 
 The Vite development server proxies `/api` requests to the API at `http://localhost:3001`.
 
+### Deploying the frontend on Vercel and the API on Render
+
+The local Vite proxy is not used by Vercel's production static build. Configure the Vercel project with root directory `apps/web`, framework preset **Vite**, build command `npm run build`, and output directory `dist`. Leave the install command at its default so Vercel can detect the repository's npm workspace and root lockfile.
+
+Set this environment variable in the Vercel project before deploying or redeploying:
+
+| Variable | Value |
+| --- | --- |
+| `VITE_API_BASE_URL` | The Render API's public origin, for example `https://your-api.onrender.com` (no trailing slash and no `/api` suffix). |
+
+Set `CORS_ORIGIN` in the Render service to the exact production Vercel origin, for example `https://your-app.vercel.app` (no path or trailing slash). Keep Pinecone, Cohere, and LLM API keys in Render's environment settings; they are server-side secrets and do not belong in Vercel's frontend environment. Vite embeds `VITE_*` values into the frontend build, so only use this variable for the public API origin.
+
+Verify the API deployment directly by opening `https://your-api.onrender.com/api/health`; it should return JSON with `"status":"ok"`. Then reload the Vercel app and confirm its API status is connected and that documents load. The frontend calls the Render API directly, so the browser's network request should go to that Render origin rather than the Vercel origin.
+
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/health` | Health check. |
@@ -211,6 +225,37 @@ On success, ingestion returns a `document` summary and `usage` data containing e
 `topK`, `topN`, and `history` are optional. `query` must contain 1–2000 characters; `topK` must be 1–30 and `topN` 1–10. History is limited to six messages (three user/assistant turns), with each message limited to 6000 characters. An omitted history defaults to an empty array. The UI sends only the last three completed turns.
 
 The chat endpoint returns an `answer`, a `sources` array, `timings`, and `usage` data. A source includes its citation number, filename, chunk index, text snippet, relevance score, optional reranker-selected `relevantPassage`, and PDF page number when available. Timings report Pinecone search, reranking, LLM generation, and total request time. Usage reports embedding, reranking, and LLM token counts plus estimated cost.
+
+## Acceptance criteria and evaluation
+
+### Five-case smoke-test gold set
+
+For a repeatable smoke test, add this README as a Markdown source, set rerank top-N to at least 5, and ask the following questions. The expected answers and evidence references are a small illustration of the project's documented behavior, not a substitute for an evaluation corpus based on the assessment's target documents.
+
+| # | Question | Expected answer | Expected evidence / pass condition |
+| --- | --- | --- | --- |
+| 1 | Which model creates embeddings, and which service creates them? | Pinecone's integrated embedding configuration uses `text-embedding-3-small`. | Cite the Pinecone index setup or technology section. |
+| 2 | How are PDFs processed before their text is indexed? | Text is extracted page by page, chunked with overlap, and stored with page metadata when available. | Cite the ingestion section; page-aware source inspection should be available for PDF chunks. |
+| 3 | What happens to a question before the LLM answers it? | The API performs fresh Pinecone retrieval, Cohere reranks the matches, and the LLM receives the retrieved excerpts to answer with citations. | Cite the question-answering flow; the answer's citations should open supporting source chunks. |
+| 4 | After asking “What happens to a question before the LLM answers it?”, ask: “Does previous assistant text count as evidence?” | No. Conversation history helps resolve references, but factual claims must be grounded in freshly retrieved document excerpts. | Ask both turns in the same chat; cite the conversation or grounding policy, not a previous answer as a source. |
+| 5 | What is the live deployment URL for this application? | The README does not provide a live deployment URL; the application must say it cannot find one in the supplied source. | The answer must abstain rather than invent a URL. |
+
+These example questions and answers are included in the README itself, so this set is only a smoke test of ingestion, grounding, citations, follow-up handling, and abstention. It is not an independent retrieval benchmark. Replace or supplement it with five or more questions and verified answers from the actual assessment corpus before reporting assessment results.
+
+**Evaluation status:** No precision, recall, or success-rate result is claimed for a fixed assessment corpus. The automated tests are component-level and do not call the live Pinecone, Cohere, or LLM services. For a manually judged five-question set, report `success rate = passing cases / 5`; count a case as passing only when its answer is supported by the expected source, citations point to relevant chunks, and unanswerable questions are not guessed. If gold evidence chunks are annotated, report reranked `precision@N = relevant returned chunks / all returned chunks` and `recall@N = relevant returned chunks / all gold relevant chunks`.
+
+### Acceptance checklist
+
+- [ ] Deploy the app and add the public application URL below. The repository does not include deployment infrastructure or a hosted URL.
+- [ ] Open the deployed URL and confirm that the first screen loads without browser-console errors.
+- [ ] Run the question flow against the configured providers and confirm retrieved snippets, reranking, grounded answers, citations, and source inspection.
+- [x] Local build, typecheck, and API unit tests pass; these do not replace the live acceptance checks above.
+
+## Submission checklist
+
+- **Live application:** _Add the deployed URL before submission._
+- **GitHub repository:** [imsachin001/MiniRAG_app](https://github.com/imsachin001/MiniRAG_app) — confirm the repository is public before submitting.
+- **Resume:** [View resume (Google Drive)](https://drive.google.com/file/d/1JhZ2q01gsK2AvkLX9rGBqb3FYty_r2Xv/view?usp=sharing)
 
 ## Development and tests
 
@@ -265,10 +310,14 @@ scripts/
 package.json                   Root workspace and development scripts
 ```
 
-## Security and limitations
+## Remarks, limitations, and next steps
 
 - Keep all API keys in the server-side root `.env`; never expose them through frontend environment variables or commit them.
 - This assessment app has no authentication or authorization. Do not expose it to untrusted networks without adding appropriate access controls.
 - Documents and chunks are stored in the configured Pinecone namespace. Chat conversations are kept only in browser React state and are not stored in a database or sent to a chat-history endpoint.
 - The LLM is instructed to ground factual claims in freshly retrieved document excerpts. RAG improves traceability but does not guarantee that generated answers are correct; verify important claims against the cited source.
+- Chunk size and overlap are measured in characters, not tokens. Retrieval and answer quality depend on the source documents and the chosen chunking, top-K, and rerank top-N settings.
+- PDF extraction handles embedded text; scanned pages that require OCR are not converted to text by the current ingestion flow.
+- Responses are not streamed. The UI shows a loading state until the complete answer is returned.
 - Usage and cost figures are approximate and depend on provider response data and the configured rates.
+- Useful next steps for a production deployment include authentication, a corpus-specific automated retrieval evaluation set, OCR for scanned PDFs, and streaming responses.
