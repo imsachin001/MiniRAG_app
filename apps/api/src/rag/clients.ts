@@ -1,20 +1,10 @@
 import OpenAI from 'openai';
 import { Pinecone, type Index } from '@pinecone-database/pinecone';
-import { requiredEnv } from './config.js';
+import { namespace, requiredEnv } from './config.js';
 import type { ChunkMetadata } from './types.js';
 
-let openAIClient: OpenAI | undefined;
 let languageModelClient: OpenAI | undefined;
 let pineconeIndex: Index<ChunkMetadata> | undefined;
-
-export function openAI(): OpenAI {
-  if (!openAIClient) {
-    openAIClient = new OpenAI({
-      apiKey: requiredEnv('OPENAI_API_KEY'),
-    });
-  }
-  return openAIClient;
-}
 
 export function llmClient(): OpenAI {
   if (languageModelClient) return languageModelClient;
@@ -37,7 +27,10 @@ export function llmClient(): OpenAI {
 export function index(): Index<ChunkMetadata> {
   if (!pineconeIndex) {
     const client = new Pinecone({ apiKey: requiredEnv('PINECONE_API_KEY') });
-    pineconeIndex = client.index<ChunkMetadata>({ name: requiredEnv('PINECONE_INDEX') });
+    pineconeIndex = client.index<ChunkMetadata>({
+      name: requiredEnv('PINECONE_INDEX'),
+      namespace: namespace(),
+    });
   }
   return pineconeIndex;
 }

@@ -1,13 +1,13 @@
 # KnowledgeBase AI
 
-KnowledgeBase AI is a step-by-step mini RAG application built with React, Vite, TypeScript, Express, Pinecone, OpenAI embeddings, and Cohere reranking.
+KnowledgeBase AI is a step-by-step mini RAG application built with React, Vite, TypeScript, Express, Pinecone integrated embeddings, and Cohere reranking.
 
 ## Current features
 
 - React + Vite interface and Express API
 - PDF, TXT, Markdown, and pasted-text ingestion
 - Configurable character-based chunking with overlap
-- OpenAI embeddings stored with document and chunk metadata in Pinecone
+- Pinecone document API with schema-integrated `text-embedding-3-small` embeddings and chunk metadata
 - Pinecone similarity retrieval, Cohere `rerank-v5.0-fast` reranking, and cited LLM answers
 - Supporting snippets, request timings, token counts, and configurable approximate cost rates
 - Root npm workspaces — one install, development, build, and typecheck commands
@@ -28,7 +28,7 @@ The API health endpoint is available at http://localhost:3001/api/health. Provid
 
 The API loads configuration from the repository-root `.env` file when started from the npm workspace scripts.
 
-Create a Pinecone dense vector index with 1536 dimensions and cosine similarity for `text-embedding-3-small`. Chat generation uses Groq by default through its OpenAI-compatible API endpoint (`https://api.groq.com/openai/v1`). Set `GROQ_API_KEY` and choose a model available to your Groq account with `LLM_MODEL` (the example uses `openai/gpt-oss-20b`). OpenAI remains required for embeddings only. To use another provider, set `LLM_PROVIDER=openai` or `LLM_PROVIDER=openai-compatible`; the latter also requires `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL`. Configure cost-rate environment variables to match your provider's current prices; displayed costs are estimates, not billing data.
+Create a Pinecone document index with `chunk_text` configured for integrated `text-embedding-3-small` embeddings at 1536 dimensions and cosine similarity. The app uses the Pinecone Documents API, so the schema must also include the `title` string field. Chat generation uses Groq by default through its OpenAI-compatible API endpoint (`https://api.groq.com/openai/v1`). Set `GROQ_API_KEY` and choose a model available to your Groq account with `LLM_MODEL` (the example uses `openai/gpt-oss-20b`). OpenAI credentials are not needed for embeddings because Pinecone handles them using the index's integrated embedding configuration. To use another chat provider, set `LLM_PROVIDER=openai` or `LLM_PROVIDER=openai-compatible`; the latter also requires `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL`. Configure cost-rate environment variables to match your provider's current prices; displayed costs are estimates, not billing data.
 
 ## Workspace commands
 
@@ -38,4 +38,4 @@ Create a Pinecone dense vector index with 1536 dimensions and cosine similarity 
 
 ## Environment configuration
 
-See `.env.example` for required API keys, model names, chunk defaults, Pinecone namespace, and estimated token prices. `OPENAI_API_KEY`, `GROQ_API_KEY`, `PINECONE_API_KEY`, `PINECONE_INDEX`, and `COHERE_API_KEY` are required for RAG operations; the API health endpoint works without them.
+See `.env.example` for required API keys, model names, chunk defaults, Pinecone namespace, and estimated token prices. `GROQ_API_KEY`, `PINECONE_API_KEY`, `PINECONE_INDEX`, and `COHERE_API_KEY` are required for the default RAG configuration; `OPENAI_API_KEY` is only required when selecting OpenAI as the chat LLM. The API health endpoint works without provider keys.

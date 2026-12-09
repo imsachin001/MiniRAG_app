@@ -4,9 +4,8 @@ import { PDFParse } from 'pdf-parse';
 import { performance } from 'node:perf_hooks';
 import { HttpError } from '../http-error.js';
 import { index } from './clients.js';
-import { numericEnv, namespace } from './config.js';
+import { numericEnv } from './config.js';
 import { chunkText } from './chunking.js';
-import { embedTexts, embeddingCost } from './embeddings.js';
 import type { ChunkMetadata } from './types.js';
 
 export type DocumentInput = {
@@ -47,79 +46,66 @@ export async function ingestDocument(input: DocumentInput) {
     throw new HttpError('This document creates more than 500 chunks; increase chunk size or split the document', 413);
   }
 
-  const vectorIndex = index();
-  const { vectors, tokens } = await embedTexts(chunks);
+  const documentIndex = index();
   const documentId = randomUUID();
   const createdAt = new Date().toISOString();
   const fileName = path.basename(input.fileName.replace(/\\/g, '/')).slice(0, 200);
-  const records = vectors.map((values, chunkIndex) => ({
-    id: `chunk:${documentId}:${chunkIndex}`,
-    values,
-    metadata: {
-      recordType: 'chunk',
-      documentId,
-      fileName,
-      chunkIndex,
-      text: chunks[chunkIndex],
-      createdAt,
-    } satisfies ChunkMetadata,
-  }));
-  const documentRecord = {
-    id: `doc:${documentId}`,
-    values: vectors[0],
-    metadata: {
-      recordType: 'document',
-      documentId,
-      fileName,
-      chunkCount: chunks.length,
-      createdAt,
-    } satisfies ChunkMetadata,
-  };
-
-  await vectorIndex.upsert({
-    records: [documentRecord, ...records],
-    namespace: namespace(),
-  });
+  let embeddingTokens = 0;
+  for (let offset = 0; offset < chunks.length; offset += 32) {
+    const documents = chunks.slice(offset, offset + 32).map((text, batchIndex) => {
+      const chunkIndex = offset + batchIndex;
+      return {
+        _id: `chunk:${documentId}:${chunkIndex}`,
+        title: fileName,
+        chunk_text: text,
+        recordType: 'chunk',
+        documentId,
+        fileName,
+        chunkIndex,
+        chunkCount: chunks.length,
+        createdAt,
+      } satisfies { title: string; chunk_text: string } & ChunkMetadata & { _id: string };
+    });
+    const upsertResult = await documentIndex.documents.upsert({ documents });
+    embeddingTokens += upsertResult.usage?.embedTotalTokens ?? 0;
+  }
 
   return {
     document: { id: documentId, fileName, chunkCount: chunks.length, createdAt },
     usage: {
-      embeddingTokens: tokens,
-      estimatedCostUsd: embeddingCost(tokens),
+      embeddingTokens,
+      estimatedCostUsd: (embeddingTokens / 1_000_000) * numericEnv('EMBEDDING_USD_PER_1M_TOKENS', 0.02),
       processingMs: Math.round(performance.now() - startedAt),
     },
   };
 }
 
 export async function listDocuments(): Promise<DocumentSummary[]> {
-  const vectorIndex = index();
-  const documents: DocumentSummary[] = [];
+  const documentIndex = index();
+  const documentsById = new Map<string, DocumentSummary>();
   let paginationToken: string | undefined;
 
   do {
-    const page = await vectorIndex.listPaginated({
-      prefix: 'doc:',
+    const page = await documentIndex.documents.list({
+      prefix: 'chunk:',
       limit: 100,
-      namespace: namespace(),
       ...(paginationToken ? { paginationToken } : {}),
     });
-    const ids = (page.vectors ?? []).flatMap(({ id }) => id ? [id] : []);
-    if (ids.length > 0) {
-      const response = await vectorIndex.fetch({ ids, namespace: namespace() });
-      for (const record of Object.values(response.records)) {
-        const metadata = record.metadata;
+    const ids = page.documents.map(({ _id }) => _id);
+    for (let offset = 0; offset < ids.length; offset += 100) {
+      const response = await documentIndex.documents.fetch({ ids: ids.slice(offset, offset + 100) });
+      for (const document of Object.values(response.documents)) {
         if (
-          metadata?.recordType === 'document' &&
-          typeof metadata.documentId === 'string' &&
-          typeof metadata.fileName === 'string' &&
-          typeof metadata.chunkCount === 'number' &&
-          typeof metadata.createdAt === 'string'
+          typeof document.documentId === 'string' &&
+          typeof document.fileName === 'string' &&
+          typeof document.chunkCount === 'number' &&
+          typeof document.createdAt === 'string'
         ) {
-          documents.push({
-            id: metadata.documentId,
-            fileName: metadata.fileName,
-            chunkCount: metadata.chunkCount,
-            createdAt: metadata.createdAt,
+          documentsById.set(document.documentId, {
+            id: document.documentId,
+            fileName: document.fileName,
+            chunkCount: document.chunkCount,
+            createdAt: document.createdAt,
           });
         }
       }
@@ -127,33 +113,27 @@ export async function listDocuments(): Promise<DocumentSummary[]> {
     paginationToken = page.pagination?.next;
   } while (paginationToken);
 
-  return documents.sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+  return [...documentsById.values()].sort((left, right) => right.createdAt.localeCompare(left.createdAt));
 }
 
 export async function deleteDocument(documentId: string): Promise<void> {
-  const vectorIndex = index();
+  const documentIndex = index();
   const chunkIds: string[] = [];
   let paginationToken: string | undefined;
 
   do {
-    const page = await vectorIndex.listPaginated({
+    const page = await documentIndex.documents.list({
       prefix: `chunk:${documentId}:`,
       limit: 100,
-      namespace: namespace(),
       ...(paginationToken ? { paginationToken } : {}),
     });
-    const ids = (page.vectors ?? []).flatMap(({ id }) => id ? [id] : []);
-    chunkIds.push(...ids);
+    chunkIds.push(...page.documents.map(({ _id }) => _id));
     paginationToken = page.pagination?.next;
   } while (paginationToken);
 
   for (let offset = 0; offset < chunkIds.length; offset += 1000) {
-    await vectorIndex.deleteMany({
-      ids: chunkIds.slice(offset, offset + 1000),
-      namespace: namespace(),
-    });
+    await documentIndex.documents.delete({ ids: chunkIds.slice(offset, offset + 1000) });
   }
-  await vectorIndex.deleteOne({ id: `doc:${documentId}`, namespace: namespace() });
 }
 
 export function documentSettings(body: unknown): Pick<DocumentInput, 'chunkSize' | 'overlap'> {

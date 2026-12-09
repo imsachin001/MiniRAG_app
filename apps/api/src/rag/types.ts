@@ -1,10 +1,9 @@
 export type ChunkMetadata = {
-  recordType: 'chunk' | 'document';
+  recordType: 'chunk';
   documentId: string;
   fileName: string;
-  chunkIndex?: number;
-  chunkCount?: number;
-  text?: string;
+  chunkIndex: number;
+  chunkCount: number;
   createdAt: string;
 };
 

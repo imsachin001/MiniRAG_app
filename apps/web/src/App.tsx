@@ -22,8 +22,7 @@ type ChatResult = {
   answer: string;
   sources: ChatSource[];
   timings: {
-    embeddingMs: number;
-    retrievalMs: number;
+    pineconeSearchMs: number;
     rerankMs: number;
     generationMs: number;
     totalMs: number;
@@ -390,7 +389,7 @@ export default function App() {
                         )}
                         <div className="answer-metrics">
                           <span>⏱ {result.timings.totalMs} ms
-                            <span className="metric-detail">Embed {result.timings.embeddingMs} · Retrieve {result.timings.retrievalMs} · Rerank {result.timings.rerankMs} · Generate {result.timings.generationMs} ms</span>
+                            <span className="metric-detail">Pinecone embed + search {result.timings.pineconeSearchMs} · Rerank {result.timings.rerankMs} · Generate {result.timings.generationMs} ms</span>
                           </span>
                           <span>◉ {result.usage.embeddingTokens + result.usage.inputTokens + result.usage.outputTokens + result.usage.rerankEstimatedTokens} tokens
                             <span className="metric-detail">Embedding {result.usage.embeddingTokens} · Rerank ~{result.usage.rerankEstimatedTokens} · LLM {result.usage.inputTokens} in / {result.usage.outputTokens} out</span>

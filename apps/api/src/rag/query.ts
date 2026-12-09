@@ -1,9 +1,8 @@
 import { performance } from 'node:perf_hooks';
 import { z } from 'zod';
-import { index, llmClient, openAI } from './clients.js';
-import { numericEnv, namespace, requiredEnv } from './config.js';
-import { embedTexts, embeddingCost } from './embeddings.js';
-import type { ChunkMetadata, RetrievedChunk } from './types.js';
+import { index, llmClient } from './clients.js';
+import { numericEnv, requiredEnv } from './config.js';
+import type { RetrievedChunk } from './types.js';
 
 const requestSchema = z.object({
   query: z.string().trim().min(1).max(2000),
@@ -23,63 +22,69 @@ function estimateTokens(text: string): number {
 export async function answerQuery(input: unknown) {
   const { query, topK, topN } = requestSchema.parse(input);
   const rerankApiKey = requiredEnv('COHERE_API_KEY');
-  openAI();
   const vectorIndex = index();
   const languageModel = llmClient();
   const startedAt = performance.now();
 
-  const embeddingStartedAt = performance.now();
-  const embedding = await embedTexts([query]);
-  const embeddingMs = Math.round(performance.now() - embeddingStartedAt);
-
   const retrievalStartedAt = performance.now();
-  const response = await vectorIndex.query({
-    vector: embedding.vectors[0],
+  const response = await vectorIndex.documents.search({
+    scoreBy: [{ type: 'embed', field: 'chunk_text', query }],
     topK,
-    includeMetadata: true,
-    namespace: namespace(),
+    includeFields: ['chunk_text', 'title', 'recordType', 'documentId', 'fileName', 'chunkIndex', 'createdAt'],
     filter: { recordType: { $eq: 'chunk' } },
   });
-  const matches: RetrievedChunk[] = (response.matches ?? []).flatMap((match) => {
-    const metadata = match.metadata as ChunkMetadata | undefined;
+  const matches: RetrievedChunk[] = response.matches.flatMap((match) => {
+    const metadata = match as typeof match & {
+      chunk_text?: unknown;
+      title?: unknown;
+      documentId?: unknown;
+      fileName?: unknown;
+      chunkIndex?: unknown;
+      createdAt?: unknown;
+    };
     if (
-      !metadata ||
-      typeof metadata.text !== 'string' ||
+      typeof metadata.chunk_text !== 'string' ||
       typeof metadata.documentId !== 'string' ||
-      typeof metadata.fileName !== 'string' ||
-      typeof metadata.chunkIndex !== 'number'
+      typeof metadata.chunkIndex !== 'number' ||
+      typeof metadata.createdAt !== 'string'
     ) {
       return [];
     }
     return [{
-      id: match.id,
-      text: metadata.text,
+      id: match._id,
+      text: metadata.chunk_text,
       documentId: metadata.documentId,
-      fileName: metadata.fileName,
+      fileName: typeof metadata.fileName === 'string'
+        ? metadata.fileName
+        : typeof metadata.title === 'string'
+          ? metadata.title
+          : 'Untitled source',
       chunkIndex: metadata.chunkIndex,
-      score: match.score ?? 0,
+      score: match._score ?? 0,
       citation: 0,
     }];
   });
-  const retrievalMs = Math.round(performance.now() - retrievalStartedAt);
+  const pineconeSearchMs = Math.round(performance.now() - retrievalStartedAt);
+  const embeddingTokens = response.usage.embedTotalTokens ?? 0;
+  const embeddingCostUsd = (embeddingTokens / 1_000_000) *
+    numericEnv('EMBEDDING_USD_PER_1M_TOKENS', 0.02);
 
   if (matches.length === 0) {
     return {
       answer: 'I could not find supporting information in your knowledge base. Add a document and ask again.',
       sources: [],
       timings: {
-        embeddingMs,
-        retrievalMs,
+        pineconeSearchMs,
         rerankMs: 0,
         generationMs: 0,
         totalMs: Math.round(performance.now() - startedAt),
       },
       usage: {
-        embeddingTokens: embedding.tokens,
+        embeddingTokens,
         rerankEstimatedTokens: 0,
         inputTokens: 0,
         outputTokens: 0,
-        estimatedCostUsd: embeddingCost(embedding.tokens),
+        estimatedCostUsd: embeddingCostUsd,
       },
     };
   }
@@ -157,7 +162,7 @@ export async function answerQuery(input: unknown) {
   const outputTokens = completion.usage?.completion_tokens ?? estimateTokens(answer);
   const rerankEstimatedTokens = estimateTokens(`${query}\n${matches.map(({ text }) => text).join('\n')}`);
   const estimatedCostUsd =
-    embeddingCost(embedding.tokens) +
+    embeddingCostUsd +
     (rerankEstimatedTokens / 1_000_000) * numericEnv('COHERE_RERANK_USD_PER_1M_TOKENS', 0.02) +
     (inputTokens / 1_000_000) * numericEnv('LLM_INPUT_USD_PER_1M_TOKENS', 0.15) +
     (outputTokens / 1_000_000) * numericEnv('LLM_OUTPUT_USD_PER_1M_TOKENS', 0.6);
@@ -166,14 +171,13 @@ export async function answerQuery(input: unknown) {
     answer: answer.trim(),
     sources,
     timings: {
-      embeddingMs,
-      retrievalMs,
+      pineconeSearchMs,
       rerankMs,
       generationMs,
       totalMs: Math.round(performance.now() - startedAt),
     },
     usage: {
-      embeddingTokens: embedding.tokens,
+      embeddingTokens,
       rerankEstimatedTokens,
       inputTokens,
       outputTokens,
